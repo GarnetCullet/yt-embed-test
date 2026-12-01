@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>埋め込み広告テスト</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#111111">
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #eee; }
+  header { padding: 12px 16px; font-weight: bold; }
+  .player { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+  .player > div, .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; }
+  main { padding: 12px 16px 40px; }
+  button { font-size: 15px; padding: 10px 12px; margin: 4px 4px 4px 0; border-radius: 8px;
+           border: 1px solid #444; background: #222; color: #eee; }
+  button.on { border-color: #e33; background: #3a1414; }
+  input { font-size: 15px; padding: 10px; width: 100%; box-sizing: border-box; border-radius: 8px;
+          border: 1px solid #444; background: #000; color: #eee; margin-top: 6px; }
+  .note { font-size: 14px; line-height: 1.6; color: #bbb; }
+  #log { font-family: monospace; font-size: 12px; color: #8c8; white-space: pre-wrap; margin-top: 10px; }
+  h2 { font-size: 15px; margin: 20px 0 6px; }
+</style>
+</head>
+<body>
+<header>埋め込みプレーヤー広告テスト</header>
+<div class="player"><div id="player"></div></div>
+<main>
+  <h2>テスト動画</h2>
+  <div id="list"></div>
+
+  <h2>好きな動画で試す（URLかIDを貼る）</h2>
+  <input id="custom" placeholder="https://www.youtube.com/watch?v=...">
+  <button id="go">この動画を再生</button>
+
+  <h2>確認のしかた</h2>
+  <div class="note">
+    1. 同じ動画を Chrome のシークレットタブで YouTube を開いて再生し、広告が出ることを確認<br>
+    2. このページ（ふだんの Chrome タブ）で同じ動画を再生し、広告が出るか見る<br>
+    3. 「ホーム画面に追加」したアイコンから開いても同じ結果か見る<br>
+    シークレットで広告あり → ここで広告なし なら合格です。
+  </div>
+  <div id="log"></div>
+</main>
+
+<script>
+  const VIDEOS = [
+    { id: "x8VYWazR5mE", name: "YOASOBI「夜に駆ける」" },
+    { id: "9bZkp7q19f0", name: "PSY - GANGNAM STYLE" },
+    { id: "kJQP7kiw5Fk", name: "Luis Fonsi - Despacito" },
+    { id: "dQw4w9WgXcQ", name: "Rick Astley - Never Gonna Give You Up" },
+  ];
+  const STATES = { "-1": "未開始", 0: "終了", 1: "再生中", 2: "一時停止", 3: "読み込み中", 5: "頭出し済み" };
+  const logEl = document.getElementById("log");
+  function log(msg) {
+    const t = new Date().toLocaleTimeString("ja-JP");
+    logEl.textContent = `[${t}] ${msg}\n` + logEl.textContent;
+  }
+
+  const list = document.getElementById("list");
+  VIDEOS.forEach(v => {
+    const b = document.createElement("button");
+    b.textContent = v.name;
+    b.onclick = () => load(v.id, b);
+    list.appendChild(b);
+  });
+
+  function parseId(s) {
+    s = s.trim();
+    const m = s.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{11})/);
+    if (m) return m[1];
+    return /^[A-Za-z0-9_-]{11}$/.test(s) ? s : null;
+  }
+  document.getElementById("go").onclick = () => {
+    const id = parseId(document.getElementById("custom").value);
+    if (id) load(id, null); else log("URLかIDが読み取れませんでした");
+  };
+
+  let player = null, ready = false, pending = null;
+  function load(id, btn) {
+    document.querySelectorAll("#list button").forEach(x => x.classList.remove("on"));
+    if (btn) btn.classList.add("on");
+    if (!ready) { pending = id; return; }
+    player.loadVideoById(id);
+    log(`読み込み: ${id}`);
+  }
+
+  const tag = document.createElement("script");
+  tag.src = "https://www.youtube.com/iframe_api";
+  document.head.appendChild(tag);
+
+  window.onYouTubeIframeAPIReady = () => {
+    player = new YT.Player("player", {
+      host: "https://www.youtube.com",
+      playerVars: { playsinline: 1, rel: 0, origin: location.origin },
+      events: {
+        onReady: () => {
+          ready = true;
+          log("プレーヤー準備OK（表示モード: " +
+              (matchMedia("(display-mode: standalone)").matches ? "ホーム画面アプリ" : "ブラウザタブ") + "）");
+          if (pending) { player.cueVideoById(pending); log(`頭出し: ${pending}`); pending = null; }
+        },
+        onStateChange: e => log("状態: " + (STATES[e.data] ?? e.data)),
+        onError: e => log("エラー: " + e.data + "（101/150 は埋め込み禁止の動画）"),
+      },
+    });
+  };
+</script>
+</body>
+</html>
